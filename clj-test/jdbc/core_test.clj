@@ -5,6 +5,8 @@
   ;; clojure.jdbc running on top of it.
   (:require [db.jdbc]
             [db.aspect-manifest-test]
+            [db.batch-test]
+            [db.batch-hegel-test]
             [db.class-domain-test]
             [db.driver-test]
             [db.export-test]
@@ -38,6 +40,7 @@
    :driver-cause (retains-driver-cause? error)})
 
 (defn -main [& _]
+  (db.batch-test/run check "sqlite::memory:")
   (println "jdbc.core over sqlite (:memory:)")
   (with-open [conn (jdbc/connection "sqlite::memory:")]
     (check "execute! ddl" 0
@@ -215,6 +218,7 @@
       (check (str "placeholders, half a megabyte stays linear (" ms " ms)") true (< ms 5000))))
 
   (when-let [pg-uri (System/getenv "JOLT_TEST_PG_URI")]
+    (db.batch-test/run check pg-uri)
     (println "jdbc.core over postgres")
     (with-open [conn (jdbc/connection pg-uri)]
       (jdbc/execute! conn "drop table if exists jolt_person")
@@ -343,6 +347,7 @@
   (db.driver-test/run check)
   (db.export-test/run check)
   (db.driver-hegel-test/run check)
+  (db.batch-hegel-test/run check)
   (db.pg-test/run check)
   (next-jdbc-test/run check)
 
