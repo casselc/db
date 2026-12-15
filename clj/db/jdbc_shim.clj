@@ -293,6 +293,17 @@
    "isClosed" (fn [self] (tget self :closed))})
 
 ;; --- java.sql.PreparedStatement ----------------------------------------------
+(defn- clear-batch! [statement]
+  (tput! statement :batch [])
+  nil)
+
+(defn- take-batch! [statement]
+  ;; Detach before the first driver call. Even if a prefix has committed
+  ;; and a later entry fails, a retry must never replay submitted entries.
+  (let [pending (tget statement :batch)]
+    (clear-batch! statement)
+    pending))
+
 ;; Params arrive one at a time through .setObject at 1-based indexes, so collect
 ;; them in a map and flatten to a vector at execute time. That way a caller who
 ;; sets them out of order still gets them in order.
@@ -370,6 +381,7 @@
                 (tput! self :batch (conj (tget self :batch) (param-vec self)))
                 (tput! self :params {})
                 nil)
+   "clearBatch" clear-batch!
    "executeBatch" (fn [self]
                     (let [conn (tget self :conn) sql (tget self :sql)]
                       (mapv (fn [ps]
@@ -377,7 +389,7 @@
                                 (run-update conn sql ps)
                                 (catch Exception error
                                   (throw (batch-failure error)))))
-                            (tget self :batch))))
+                            (take-batch! self))))
 
    "setQueryTimeout" (fn [self _] nil)
    "setFetchSize"    (fn [self _] nil)
@@ -398,6 +410,7 @@
 
 (clojure.core/__register-class-methods! :jdbc/statement
   {"addBatch" (fn [self sql] (tput! self :batch (conj (tget self :batch) sql)) nil)
+   "clearBatch" clear-batch!
    ;; A batch entry that fails raises BatchUpdateException, not a bare
    ;; SQLException — that is the class the JVM throws and the one a caller
    ;; catches to tell "one statement in the batch failed" from any other SQL
@@ -408,7 +421,7 @@
    ;; until the host throwable surface can represent it.
    "executeBatch" (fn [self]
                     (let [conn (tget self :conn)]
-                      (loop [sqls (seq (tget self :batch)) counts []]
+                      (loop [sqls (seq (take-batch! self)) counts []]
                         (if-not sqls
                           counts
                           (let [c (try (run-update conn (first sqls) [])
