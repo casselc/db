@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Use upstream jolt-lang/time for compatibility with Jolt 0.8.34.
 
 - Consume each prepared or plain JDBC batch once, including on failure.
   Use clearBatch to discard pending entries without changing current bindings.
